@@ -7,18 +7,36 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import readline from "readline/promises";
 import dotenv from "dotenv";
+import { CopilotClient } from "./models/CopilotClient.js";
+import { OpenAIClient } from "./models/OpenAIClient.js";
+import OpenAI from "openai";
 
 dotenv.config({ quiet: true, override: true });
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
-if (!ANTHROPIC_API_KEY) {
-    throw new Error("ANTHROPIC_API_KEY is not set");
+const COPILOT_API_KEY = process.env.COPILOT_API_KEY;
+const MODEL_PROVIDER = process.env.MODEL_PROVIDER || "anthropic";
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+
+if (MODEL_PROVIDER === "anthropic" && !ANTHROPIC_API_KEY) {
+    throw new Error("ANTHROPIC_API_KEY is not set (required for anthropic provider)");
 }
+if (MODEL_PROVIDER === "copilot" && !COPILOT_API_KEY) {
+    throw new Error("COPILOT_API_KEY is not set (required for copilot provider)");
+}
+if (MODEL_PROVIDER === "openai" && !OPENAI_API_KEY) {
+    throw new Error("OPENAI_API_KEY is not set (required for openai provider)");
+}
+
+// CopilotClient extracted to `models/CopilotClient.ts`.
+
+// OpenAIClient extracted to `models/OpenAIClient.ts`.
 
 class MCPClient {
     private mcp: Client;
     private anthropic: Anthropic;
     private transport: StdioClientTransport | null = null;
+    private llm: any;
     private tools: Tool[] = [];
 
     constructor() {
@@ -26,6 +44,14 @@ class MCPClient {
             apiKey: ANTHROPIC_API_KEY,
         });
         this.mcp = new Client({ name: "mcp-client-cli", version: "1.0.0" });
+        // Choose LLM provider based on MODEL_PROVIDER
+        if (MODEL_PROVIDER === "copilot") {
+            this.llm = new CopilotClient({ apiKey: COPILOT_API_KEY });
+        } else if (MODEL_PROVIDER === "openai") {
+            this.llm = new OpenAIClient({ apiKey: OPENAI_API_KEY });
+        } else {
+            this.llm = this.anthropic;
+        }
     }
 
     async connectToServer(serverScriptPath: string) {
@@ -73,7 +99,7 @@ class MCPClient {
             },
         ];
 
-        const response = await this.anthropic.messages.create({
+        const response = await this.llm.messages.create({
             model: "claude-sonnet-4-6",
             max_tokens: 1000,
             messages,
@@ -102,14 +128,20 @@ class MCPClient {
                     content: result.content as string,
                 });
 
-                const response = await this.anthropic.messages.create({
+                // Ask the configured LLM for a follow-up response. For Anthropic
+                // this will behave the same as before; for Copilot you must
+                // implement `CopilotClient.messages.create` to return a
+                // compatible response shape.
+                const response = await this.llm.messages.create({
                     model: "claude-sonnet-4-6",
                     max_tokens: 1000,
                     messages,
                 });
 
                 finalText.push(
-                    response.content[0].type === "text" ? response.content[0].text : ""
+                    Array.isArray(response.content) && response.content[0]?.type === "text"
+                        ? response.content[0].text
+                        : ""
                 );
             }
         }
