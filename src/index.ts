@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import Server from "./server/index.js";
 import ModelProviderConfig from "./utils/ModelProviderConfig.js";
+import { ConfigError } from "./Error/index.js";
 
 dotenv.config({ quiet: true, override: true });
 
@@ -16,7 +17,7 @@ function getServerScriptPath(args: string[]): string | null {
 async function main() {
     const serverScriptPath = getServerScriptPath(process.argv);
     if (!serverScriptPath) {
-        return;
+        throw new ConfigError("Server script path is required as a command-line argument");
     }
 
     const { modelProvider, modelName, apiKey } = ModelProviderConfig.getConfig();

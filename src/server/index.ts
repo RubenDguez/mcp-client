@@ -5,6 +5,7 @@ import readline from "readline/promises";
 import { AnthropicClient } from "../models/AnthropicClient.js";
 import { CopilotClient } from "../models/CopilotClient.js";
 import { OpenAIClient } from "../models/OpenAIClient.js";
+import { ServerError } from "../Error/index.js";
 
 export default class Server {
     private mcp: Client;
@@ -28,7 +29,7 @@ export default class Server {
                 this.llm = new OpenAIClient({ apiKey });
                 break;
             default:
-                throw new Error(`Unsupported model provider: ${modelProvider}`);
+                throw new ServerError(`Unsupported model provider: ${modelProvider}`);
         }
     }
 
@@ -37,7 +38,7 @@ export default class Server {
             const isJs = serverScriptPath.endsWith(".js");
             const isPy = serverScriptPath.endsWith(".py");
             if (!isJs && !isPy) {
-                throw new Error("Server script must be a .js or .py file");
+                throw new ServerError("Server script must be a .js or .py file");
             }
             const command = isPy
                 ? process.platform === "win32"
@@ -65,7 +66,7 @@ export default class Server {
             );
         } catch (e) {
             console.log("Failed to connect to MCP server: ", e);
-            throw e;
+            throw new ServerError("Failed to connect to MCP server");
         }
     }
 

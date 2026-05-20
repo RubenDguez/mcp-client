@@ -1,4 +1,4 @@
-import MCPClientError from "../Error/MCPClient.js";
+import { ConfigError } from "../Error/index.js";
 
 export default class ModelProviderConfig {
     public static getConfig() {
@@ -16,14 +16,14 @@ export default class ModelProviderConfig {
 
         const modelProvider = (process.env.MODEL_PROVIDER || "anthropic").toLowerCase();
         if (!SUPPORTED_PROVIDERS.includes(modelProvider)) {
-            throw new MCPClientError(`Unsupported MODEL_PROVIDER: ${modelProvider}`);
+            throw new ConfigError(`Unsupported MODEL_PROVIDER: ${modelProvider}`);
         }
 
         const modelName = process.env.MODEL_NAME ?? PROVIDER_DEFAULT_MODEL[modelProvider];
         const apiKey = PROVIDER_API_KEYS[modelProvider];
 
         if (!apiKey)
-            throw new MCPClientError(`API_KEY is not set for the selected model provider: ${modelProvider}`);
+            throw new ConfigError(`API_KEY is not set for the selected model provider: "${modelProvider}"`);
         return { modelProvider, modelName, apiKey };
     }
 }
