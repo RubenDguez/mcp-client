@@ -6,6 +6,8 @@ import { AnthropicClient } from "../models/AnthropicClient.js";
 import { CopilotClient } from "../models/CopilotClient.js";
 import { OpenAIClient } from "../models/OpenAIClient.js";
 import { ServerError } from "../Error/index.js";
+import fs from "fs";
+import path from "path";
 
 export default class Server {
     private mcpClients: Client[] = [];
@@ -14,8 +16,23 @@ export default class Server {
     private tools: Tool[] = [];
     private toolClientMap: Record<string, Client> = {};
     private modelName: string | undefined;
+    private readonly systemMessage: string;
 
     constructor(modelProvider: string, apiKey: string, modelName?: string) {
+        let systemMessage: string;
+        
+        try {
+            systemMessage = fs.readFileSync(path.resolve("src", "agent", "assistant.md"), "utf-8");
+        } catch (error) {
+            throw new ServerError("Failed to read system message, the file may be missing or unreadable.");
+        }
+        
+        if (!systemMessage) {
+            throw new ServerError("Failed to read system message");
+        }
+
+        this.systemMessage = systemMessage;
+
         this.mcpClients = [];
         this.modelName = modelName;
 
@@ -74,12 +91,11 @@ export default class Server {
     }
 
     async processQuery(query: string) {
-        const messages: MessageParam[] = [
-            {
-                role: "user",
-                content: query,
-            },
-        ];
+        const messages: MessageParam[] = [];
+
+        messages.push({ role: "assistant", content: this.systemMessage });
+
+        messages.push({ role: "user", content: query });
 
         const createOpts: any = {
             max_tokens: 1000,
