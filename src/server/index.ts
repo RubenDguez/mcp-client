@@ -16,23 +16,9 @@ export default class Server {
     private tools: Tool[] = [];
     private toolClientMap: Record<string, Client> = {};
     private modelName: string | undefined;
-    private readonly systemMessage: string;
+    private systemMessage: string = '';
 
     constructor(modelProvider: string, apiKey: string, modelName?: string) {
-        let systemMessage: string;
-        
-        try {
-            systemMessage = fs.readFileSync(path.resolve("src", "agent", "assistant.md"), "utf-8");
-        } catch (error) {
-            throw new ServerError("Failed to read system message, the file may be missing or unreadable.");
-        }
-        
-        if (!systemMessage) {
-            throw new ServerError("Failed to read system message");
-        }
-
-        this.systemMessage = systemMessage;
-
         this.mcpClients = [];
         this.modelName = modelName;
 
@@ -49,10 +35,28 @@ export default class Server {
             default:
                 throw new ServerError(`Unsupported model provider: ${modelProvider}`);
         }
+
+        this.loadSystemMessage();
     }
 
     get toolList() {
         return this.tools;
+    }
+
+    private loadSystemMessage() {
+        let systemMessage: string;
+
+        try {
+            systemMessage = fs.readFileSync(path.resolve("src", "agent", "assistant.md"), "utf-8");
+        } catch (error) {
+            throw new ServerError("Failed to read system message, the file may be missing or unreadable.");
+        }
+
+        if (!systemMessage) {
+            throw new ServerError("Failed to read system message");
+        }
+
+        this.systemMessage = systemMessage;
     }
 
     async connectToServer(name: string, command: string, serverArgs: string[]) {
