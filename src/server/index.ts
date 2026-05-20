@@ -8,14 +8,15 @@ import { OpenAIClient } from "../models/OpenAIClient.js";
 import { ServerError } from "../Error/index.js";
 
 export default class Server {
-    private mcp: Client;
-    private transport: StdioClientTransport | null = null;
+    private mcpClients: Client[] = [];
+    private transports: StdioClientTransport[] = [];
     private llm: any;
     private tools: Tool[] = [];
+    private toolClientMap: Record<string, Client> = {};
     private modelName: string | undefined;
 
     constructor(modelProvider: string, apiKey: string, modelName?: string) {
-        this.mcp = new Client({ name: "mcp-client-cli", version: "1.0.0" });
+        this.mcpClients = [];
         this.modelName = modelName;
 
         switch (modelProvider) {
@@ -33,40 +34,42 @@ export default class Server {
         }
     }
 
-    async connectToServer(serverScriptPath: string) {
+    get toolList() {
+        return this.tools;
+    }
+
+    async connectToServer(name: string, command: string, serverArgs: string[]) {
         try {
-            const isJs = serverScriptPath.endsWith(".js");
-            const isPy = serverScriptPath.endsWith(".py");
-            if (!isJs && !isPy) {
-                throw new ServerError("Server script must be a .js or .py file");
-            }
-            const command = isPy
-                ? process.platform === "win32"
-                    ? "python"
-                    : "python3"
-                : process.execPath;
-
-            this.transport = new StdioClientTransport({
+            const transport = new StdioClientTransport({
                 command,
-                args: [serverScriptPath],
+                args: serverArgs,
             });
-            await this.mcp.connect(this.transport);
 
-            const toolsResult = await this.mcp.listTools();
-            this.tools = toolsResult.tools.map((tool) => {
-                return {
-                    name: tool.name,
-                    description: tool.description,
-                    input_schema: tool.inputSchema,
-                };
-            });
-            console.log(
-                "Connected to server with tools:",
-                this.tools.map(({ name }) => name)
-            );
+            const clientName = name ?? `mcp-client-${this.mcpClients.length + 1}`;
+            const client = new Client({ name: clientName, version: "1.0.0" });
+            await client.connect(transport);
+
+            const toolsResult = await client.listTools();
+            const newTools = toolsResult.tools.map((tool) => ({
+                name: tool.name,
+                description: tool.description,
+                input_schema: tool.inputSchema,
+            }));
+
+            // Merge tools, avoiding duplicates by name
+            for (const t of newTools) {
+                if (!this.tools.find((existing) => existing.name === t.name)) {
+                    this.tools.push(t as Tool);
+                    // map tool name to the client that provides it
+                    this.toolClientMap[t.name] = client;
+                }
+            }
+
+            this.transports.push(transport);
+            this.mcpClients.push(client);
         } catch (e) {
-            console.log("Failed to connect to MCP server: ", e);
-            throw new ServerError("Failed to connect to MCP server");
+            console.log("Failed to connect to MCP server(s): ", e);
+            throw new ServerError("Failed to connect to MCP server(s)");
         }
     }
 
@@ -97,7 +100,12 @@ export default class Server {
                 const toolName = content.name;
                 const toolArgs = content.input as { [x: string]: unknown } | undefined;
 
-                const result = await this.mcp.callTool({
+                const ownerClient = this.toolClientMap[toolName];
+                if (!ownerClient) {
+                    throw new ServerError(`Tool not found: ${toolName}`);
+                }
+
+                const result = await ownerClient.callTool({
                     name: toolName,
                     arguments: toolArgs,
                 });
@@ -156,6 +164,15 @@ export default class Server {
     }
 
     async cleanup() {
-        await this.mcp.close();
+        // Close all MCP client connections
+        for (const client of this.mcpClients) {
+            try {
+                await client.close();
+            } catch (e) {
+                // ignore errors during cleanup
+            }
+        }
+        this.mcpClients = [];
+        this.transports = [];
     }
 }

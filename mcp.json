@@ -1,0 +1,18 @@
+{
+  "servers": {
+    "mcp1": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "/Users/ruben/Documents/projects/sandbox/mcp-todo"
+      ]
+    },
+    "mcp2": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "/Users/ruben/Documents/projects/sandbox/mcp-todo2"
+      ]
+    }
+  }
+}

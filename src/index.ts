@@ -2,6 +2,8 @@ import dotenv from "dotenv";
 import Server from "./server/index.js";
 import ModelProviderConfig from "./utils/ModelProviderConfig.js";
 import { ConfigError } from "./Error/index.js";
+import fs from 'fs';
+import path from 'path';
 
 dotenv.config({ quiet: true, override: true });
 
@@ -15,18 +17,25 @@ function getServerScriptPath(args: string[]): string | null {
 }
 
 async function main() {
-    const serverScriptPath = getServerScriptPath(process.argv);
-    if (!serverScriptPath) {
-        throw new ConfigError("Server script path is required as a command-line argument");
-    }
-
     const { modelProvider, modelName, apiKey } = ModelProviderConfig.getConfig();
 
     const server = new Server(modelProvider, apiKey, modelName);
     let exitCode = 0;
 
     try {
-        await server.connectToServer(serverScriptPath);
+        const mcpJson = fs.readFileSync(path.resolve('mcp.json'), 'utf-8');
+        const mcpConfig: any = JSON.parse(mcpJson);
+        if (!mcpConfig.servers) {
+            throw new ConfigError("Invalid mcp.json: 'servers' field is required");
+        }
+
+        for (const [serverName, serverConfig] of Object.entries(mcpConfig.servers)) {
+            const cfg: any = serverConfig;
+            await server.connectToServer(serverName, cfg.command, cfg.args);
+        }
+
+        console.log({ tools: server.toolList.map((t) => t.name) });
+
         await server.chatLoop();
     } catch (e) {
         console.error(e);
